@@ -32,6 +32,8 @@ The design and its rationale are in **[design.md](design.md)**.
 
 **Prerequisites:** Docker with the Compose plugin (`docker compose version`), and
 Python 3.11+ with `venv` for the client (on Ubuntu: `sudo apt install python3-venv`).
+The commands below are for a Linux or macOS shell. On Windows, see
+[1.7](#17-on-windows-powershell).
 
 ### 1.1 Build and start the cluster
 
@@ -124,6 +126,53 @@ diff <(./mr cat outputs/wordcount | sort) \
 ```bash
 docker compose down -v    # -v also deletes the shared volume
 ```
+
+### 1.7 On Windows (PowerShell)
+
+The same steps work in PowerShell with Docker Desktop, with three differences:
+
+- **Start Docker Desktop first** and wait until its engine is running. Otherwise
+  `docker compose` fails with `failed to connect to the docker API at npipe:...`.
+- **Activate the venv in every new PowerShell window.** Without it, `python` is the system
+  Python and the client fails with `ModuleNotFoundError: No module named 'grpc'`.
+- **`./mr` is a POSIX shell script**, so call the module it wraps instead: wherever this
+  README says `./mr <command>`, run `python -m mapreduce.client <command>`.
+
+The whole quick start, from the repository root:
+
+```powershell
+docker compose up -d --build
+
+python -m venv .venv               # once
+.venv\Scripts\Activate.ps1         # in every new PowerShell window
+pip install -r requirements.txt    # once
+python -m mapreduce.protogen       # once
+python -m mapreduce.client wait-ready
+
+python -m mapreduce.client upload examples/data/sample inputs/sample
+python -m mapreduce.client submit --input inputs/sample --output outputs/wordcount `
+    --job examples/jobs/wordcount.py --maps 8 --reduces 4
+
+# The 10 most frequent words (PowerShell's version of `sort -t$'\t' -k2 -nr | head`)
+python -m mapreduce.client cat outputs/wordcount |
+    Sort-Object { [int]($_ -split "`t")[1] } -Descending | Select-Object -First 10
+```
+
+If `Activate.ps1` is blocked because running scripts is disabled on your system, either
+type `.venv\Scripts\python.exe` wherever the commands say `python`, or allow scripts for
+your user once with `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+
+The correctness check from 1.5, without bash's `diff <(...)`:
+
+```powershell
+$cluster = python -m mapreduce.client cat outputs/wordcount
+$local = python -m mapreduce.client local --job examples/jobs/wordcount.py --input examples/data/sample
+if (Compare-Object $cluster $local -CaseSensitive) { "different" } else { "identical" }
+```
+
+Shut down with `docker compose down -v`, as in 1.6. `scripts/smoke_test.sh` needs a POSIX
+shell such as Git Bash. The `docker compose` commands elsewhere in this README work
+unchanged.
 
 ---
 
