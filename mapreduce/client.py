@@ -28,9 +28,9 @@ DEFAULT_BOSS = "localhost:5440"
 class Client:
     """Programmatic client (used by the CLI, the tests, and the benchmarks)."""
 
-    def __init__(self, address: str | None = None):
+    def __init__(self, address: str | None = None, options: list[tuple[str, int]] | None = None):
         self.address = address or os.environ.get("MR_BOSS", DEFAULT_BOSS)
-        self.channel = grpc.insecure_channel(self.address)
+        self.channel = grpc.insecure_channel(self.address, options=options)
         self.stub = mr_pb2_grpc.BossStub(self.channel)
 
     def close(self) -> None:

@@ -228,6 +228,34 @@ that overlaps its input or output, and a job can't read another job's unfinished
 | `./mr wait-ready [--workers N]` | Block until the boss and N workers are up |
 | `./mr local --job FILE.py --input LOCALPATH` | Run a job sequentially on local files |
 
+### Web UI
+
+```bash
+python -m mapreduce.ui     # then open http://127.0.0.1:8544 (add --open to open it for you)
+```
+
+A local page with three views, for learning how the system works and for demos. It talks
+to the same boss as `./mr`, so jobs started in a terminal show up in the page and the other
+way round. Every action in the page also shows the matching `python -m mapreduce.client`
+command, so you can copy it into a terminal.
+
+| View | What it does |
+|---|---|
+| **Pipeline** | Runs a job on the sample files (or on text you type) *inside the UI process*, using the real `compute_splits`, `run_map_task`, and `run_reduce_task`, then walks through seven stages: input, split, map, partition and sort (with the combiner), shuffle, reduce, and output. Each stage shows the real intermediate data, explains what happens, and links to the functions that do it. The result is checked against `mr local`. It needs no cluster. |
+| **Code** | The project's source files, with a guided tour of the key functions: the job file, the data path, scheduling, and fault tolerance. |
+| **Cluster** | Live workers and jobs, a timeline of every task attempt on each worker (lost attempts, killed copies, and backups are marked), counters, a storage browser, and forms to upload data and submit jobs. It polls the boss every second. |
+
+Like the boss, the UI runs job code, so it is locked down to one person on one machine:
+
+- It listens on 127.0.0.1 only.
+- It answers only requests addressed to 127.0.0.1 or localhost, which blocks DNS rebinding.
+- It requires a custom header on every POST, which blocks cross-site requests.
+- It shows only the project's own source files.
+- It runs and submits only the job files in `examples/jobs/`.
+- It uploads only from inside the project folder. Put your own data in `data/`, which git ignores.
+
+`--boss` (or `MR_BOSS`) and `--port` (or `MR_UI_PORT`) change the addresses.
+
 ---
 
 ## 4. Demo of the special features
@@ -392,6 +420,7 @@ ruff check . && ruff format --check .
 | `tests/test_scheduler.py` | Scheduler state machine with a fake clock: phases, FIFO priority (including backups), retries and failure limit, lost-attempt limit, dead workers, rejoining workers, speculation thresholds and winners |
 | `tests/test_jobfiles.py` | Job directories on storage: setup, commit, cleanup on success and failure, and a killed attempt can't recreate a finished job's directories |
 | `tests/test_integration.py` | Real boss and worker **processes** over gRPC: output equals `mr local`, storage RPCs, error handling, the CLI, a worker killed mid-job, a 25× slower worker beaten by backups, combiner on/off, data in use is locked, failed jobs leave no output |
+| `tests/test_ui.py` | Web UI server: the Pipeline view's output equals `mr local` for every example job, M/R, and combiner setting; every line is read by the map task that owns it; shuffle counts add up; every function the page links to still exists; only project sources are served; foreign Host headers and cross-site POSTs are refused; the page drives a real boss and workers |
 
 GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every pull
 request:
@@ -435,6 +464,7 @@ client (host) --gRPC--> boss <--gRPC-- worker1..4
 | `mapreduce/tasks.py` | Running one map task (buffer, spill, combine, merge) or one reduce task |
 | `mapreduce/splits.py`, `kv.py`, `jobfiles.py` | Input splits, intermediate format and partitioning, commit protocol and file layout |
 | `mapreduce/client.py`, `mr` | Command-line client |
+| `mapreduce/ui.py`, `mapreduce/ui_static/` | Web UI: a local HTTP server (a JSON API over the same client) and the page itself (no build step, no external requests) |
 | `mapreduce/local.py` | Sequential reference implementation (`mr local`, test oracle) |
 | `examples/` | Example jobs and sample data |
 | `scripts/` | Corpus generator and Docker smoke test |

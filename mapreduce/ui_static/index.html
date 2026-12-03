@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MapReduce — pipeline, code, and cluster</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#pipeline">MapReduce</a>
+    <nav class="tabs" role="tablist" aria-label="Views">
+      <button type="button" role="tab" data-view="pipeline" aria-selected="true">Pipeline</button>
+      <button type="button" role="tab" data-view="code" aria-selected="false">Code</button>
+      <button type="button" role="tab" data-view="cluster" aria-selected="false">Cluster</button>
+    </nav>
+    <div class="topbar-right">
+      <button type="button" id="cluster-pill" class="pill" title="Cluster status">
+        <span class="dot"></span><span class="pill-text">Checking cluster…</span>
+      </button>
+      <button type="button" id="theme" class="ghost" title="Switch light / dark">Theme: auto</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- ============================== Pipeline ============================== -->
+    <section id="view-pipeline" class="view" aria-label="Pipeline">
+      <div class="card controls">
+        <fieldset class="field">
+          <legend class="label">Input</legend>
+          <div class="segmented">
+            <label><input type="radio" name="sim-src" value="sample" checked> Sample files</label>
+            <label><input type="radio" name="sim-src" value="text"> Your text</label>
+          </div>
+        </fieldset>
+        <label class="field"><span class="label">Job</span><select id="sim-job"></select></label>
+        <label class="field"><span class="label">Map tasks</span>
+          <input id="sim-maps" type="number" min="1" max="12" value="4"></label>
+        <label class="field"><span class="label">Reduce tasks</span>
+          <input id="sim-reduces" type="number" min="1" max="6" value="3"></label>
+        <label class="field check"><input id="sim-combiner" type="checkbox" checked> Combiner</label>
+        <button type="button" id="sim-run" class="primary">Run pipeline</button>
+        <span id="sim-status" class="muted" role="status"></span>
+        <textarea id="sim-text" rows="5" hidden spellcheck="false"
+          aria-label="Input text">The quick brown fox jumps over the lazy dog.
+The dog barks at the fox.
+A fox and a dog walk into a MapReduce job.</textarea>
+        <div id="sim-cmd" class="cmd-slot"></div>
+      </div>
+
+      <div id="sim-error" class="card error" hidden></div>
+
+      <ol id="stepper" class="stepper" aria-label="Pipeline stages"></ol>
+
+      <div class="card stage" id="stage">
+        <div class="stage-text">
+          <p class="eyebrow" id="stage-eyebrow"></p>
+          <h2 id="stage-title"></h2>
+          <div id="stage-body" class="prose"></div>
+          <div class="code-refs">
+            <p class="label">In the code</p>
+            <div id="stage-code" class="chips"></div>
+          </div>
+          <div class="stage-nav">
+            <button type="button" id="stage-prev" class="ghost">← Previous</button>
+            <button type="button" id="stage-next" class="ghost">Next →</button>
+          </div>
+          <p class="muted small">Tip: the ← and → keys step through the stages.</p>
+        </div>
+        <div class="stage-viz" id="stage-viz"></div>
+      </div>
+    </section>
+
+    <!-- ============================== Code ============================== -->
+    <section id="view-code" class="view code-view" aria-label="Code" hidden>
+      <aside class="code-side">
+        <h3>Guided tour</h3>
+        <ol id="tour-list" class="tour-list"></ol>
+        <h3>Files</h3>
+        <div id="file-tree" class="file-tree"></div>
+      </aside>
+      <div class="code-main">
+        <div class="code-head">
+          <span id="code-path" class="code-path">Pick a tour stop or a file</span>
+          <label class="outline-pick"><span class="label">Jump to</span>
+            <select id="code-outline" disabled><option>—</option></select></label>
+        </div>
+        <div id="tour-note" class="tour-note" hidden></div>
+        <div id="code-scroll" class="code-scroll"></div>
+      </div>
+    </section>
+
+    <!-- ============================== Cluster ============================== -->
+    <section id="view-cluster" class="view" aria-label="Cluster" hidden>
+      <div id="cluster-offline" class="card notice" hidden></div>
+      <div id="workers" class="workers" aria-label="Workers"></div>
+      <div class="cluster-grid">
+        <div class="col">
+          <form id="submit-form" class="card form" autocomplete="off">
+            <h3>Run a job</h3>
+            <div class="form-grid">
+              <label class="field"><span class="label">Input (in storage)</span>
+                <input name="input" value="inputs/sample" required></label>
+              <label class="field"><span class="label">Output (in storage)</span>
+                <input name="output" value="outputs/wordcount" required></label>
+              <label class="field wide"><span class="label">Job file</span>
+                <select name="job"></select></label>
+              <label class="field"><span class="label">Map tasks</span>
+                <input name="maps" type="number" min="1" value="8" required></label>
+              <label class="field"><span class="label">Reduce tasks</span>
+                <input name="reduces" type="number" min="1" value="4" required></label>
+            </div>
+            <div class="checks">
+              <label><input type="checkbox" name="combiner" checked> Combiner</label>
+              <label><input type="checkbox" name="speculation" checked> Speculation</label>
+              <label><input type="checkbox" name="overwrite"> Overwrite output</label>
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="primary">Submit job</button>
+              <span class="form-result" role="status"></span>
+            </div>
+            <div class="cmd-slot"></div>
+          </form>
+
+          <form id="upload-form" class="card form" autocomplete="off">
+            <h3>Upload data</h3>
+            <div class="form-grid">
+              <label class="field"><span class="label">From (project folder)</span>
+                <input name="local" value="examples/data/sample" required></label>
+              <label class="field"><span class="label">To (in storage)</span>
+                <input name="remote" value="inputs/sample" required></label>
+            </div>
+            <div class="form-actions">
+              <button type="submit">Upload</button>
+              <span class="form-result" role="status"></span>
+            </div>
+            <div class="cmd-slot"></div>
+          </form>
+
+          <div class="card" id="storage">
+            <h3>Storage</h3>
+            <nav id="storage-crumbs" class="crumbs" aria-label="Storage path"></nav>
+            <div id="storage-list" class="storage-list"></div>
+            <div class="cmd-slot"></div>
+          </div>
+        </div>
+
+        <div class="col">
+          <div class="card">
+            <h3>Jobs</h3>
+            <div id="jobs" class="jobs"></div>
+          </div>
+          <div class="card" id="job-detail"></div>
+          <div class="card" id="preview" hidden></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <aside id="drawer" class="drawer" aria-label="Code" aria-hidden="true">
+    <div class="drawer-head">
+      <div>
+        <p class="eyebrow" id="drawer-file"></p>
+        <h3 id="drawer-title"></h3>
+      </div>
+      <div class="drawer-actions">
+        <button type="button" id="drawer-open" class="ghost">Open in Code tab</button>
+        <button type="button" id="drawer-close" class="ghost" aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div id="drawer-code" class="code-scroll"></div>
+  </aside>
+
+  <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>
