@@ -164,6 +164,49 @@ def test_combiner_shrinks_map_output(sample_root):
     assert counts["fox"] == 5 and counts["the"] == 4
 
 
+@pytest.mark.parametrize("job_file", ["wordcount.py", "inverted_index.py"])
+@pytest.mark.parametrize(("maps", "reduces", "spill"), [(1, 1, 500_000), (3, 2, 4)])
+def test_compressed_matches_local(sample_root, job_file, maps, reduces, spill):
+    job = load_example(job_file)
+    expected = run_local(job, sample_root, "inputs/sample")
+    got = run_in_process(job, sample_root, "inputs/sample", maps, reduces, spill, compress=True)
+    assert sorted(got) == expected
+
+
+def test_compressed_map_output_uses_gz_extension(sample_root):
+    job = load_example("wordcount.py")
+    segments = [
+        s
+        for split in compute_splits(storage.list_input_files(sample_root, "inputs"), 1)
+        for s in split
+    ]
+    out = sample_root / "m"
+    run_map_task(job, sample_root, segments, 2, out, compress=True)
+    assert sorted(p.name for p in out.iterdir()) == [
+        kv.partition_filename(p, compress=True) for p in range(2)
+    ]
+    for p in range(2):
+        records = list(kv.read_run(out / kv.partition_filename(p, compress=True)))
+        keys = [k for k, _ in records]
+        assert keys == sorted(keys)
+
+
+def test_compressed_reduces_disk_usage(sample_root):
+    job = load_example("wordcount.py")
+    segments = [
+        s
+        for split in compute_splits(storage.list_input_files(sample_root, "inputs"), 1)
+        for s in split
+    ]
+    plain_dir = sample_root / "plain"
+    run_map_task(job, sample_root, segments, 2, plain_dir)
+    compressed_dir = sample_root / "compressed"
+    run_map_task(job, sample_root, segments, 2, compressed_dir, compress=True)
+    plain_size = sum(f.stat().st_size for f in plain_dir.iterdir())
+    compressed_size = sum(f.stat().st_size for f in compressed_dir.iterdir())
+    assert compressed_size < plain_size
+
+
 def test_combiner_must_keep_the_key(sample_root):
     job = load_job(
         "def mapper(k, v):\n    yield v, 1\n"

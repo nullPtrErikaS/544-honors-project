@@ -12,6 +12,7 @@ sorted by the JSON-encoded key string. Working on encoded keys means
 
 from __future__ import annotations
 
+import gzip
 import heapq
 import itertools
 import json
@@ -45,8 +46,8 @@ def partition(encoded_key: str, num_partitions: int) -> int:
     return zlib.crc32(encoded_key.encode()) % num_partitions
 
 
-def partition_filename(p: int) -> str:
-    return f"part-{p:05d}.kv"
+def partition_filename(p: int, compress: bool = False) -> str:
+    return f"part-{p:05d}.kv.gz" if compress else f"part-{p:05d}.kv"
 
 
 def output_filename(p: int) -> str:
@@ -54,19 +55,24 @@ def output_filename(p: int) -> str:
 
 
 def write_run(path: Path, records: Iterable[Record]) -> tuple[int, int]:
-    """Write already-sorted records to ``path``; return ``(records, bytes)`` written."""
+    """Write already-sorted records to ``path``; return ``(records, bytes)`` written.
+
+    If ``path`` ends with ``.gz``, the data is gzip-compressed.
+    """
     nrecords = nbytes = 0
-    with open(path, "w", encoding="utf-8", newline="\n") as f:
+    opener = gzip.open if path.suffix == ".gz" else open
+    with opener(path, "wt", encoding="utf-8", newline="\n") as f:
         for k, v in records:
             line = f"{k}\t{v}\n"
             f.write(line)
             nrecords += 1
-            nbytes += len(line)  # encoded JSON is ASCII, so chars == bytes
+            nbytes += len(line)
     return nrecords, nbytes
 
 
 def read_run(path: Path) -> Iterator[Record]:
-    with open(path, encoding="utf-8", newline="\n") as f:
+    opener = gzip.open if path.suffix == ".gz" else open
+    with opener(path, "rt", encoding="utf-8", newline="\n") as f:
         for line in f:
             k, _, v = line.rstrip("\n").partition("\t")
             yield k, v

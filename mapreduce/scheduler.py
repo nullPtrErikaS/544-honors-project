@@ -76,6 +76,7 @@ class JobSpec:
     num_reduces: int
     speculative: bool = True  # launch backup attempts for stragglers
     use_combiner: bool = False  # run the job's combiner on map output
+    compress: bool = False  # gzip-compress intermediate map output
 
 
 @dataclass(eq=False)
@@ -167,6 +168,7 @@ class Assignment:
     output_dir: str
     output_file: str
     use_combiner: bool
+    compress: bool
 
 
 class Scheduler:
@@ -501,4 +503,5 @@ class Scheduler:
             output_dir=out_dir,
             output_file=out_file,
             use_combiner=job.spec.use_combiner,
+            compress=job.spec.compress,
         )

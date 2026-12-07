@@ -75,6 +75,7 @@ def job_to_proto(job: Job, now: float, with_attempts: bool) -> mr_pb2.JobStatus:
         counters=dict(job.counters),
         speculative_execution=job.spec.speculative,
         use_combiner=job.spec.use_combiner,
+        compress_map_output=job.spec.compress,
         attempts=[attempt_to_proto(a) for a in job.all_attempts()] if with_attempts else [],
     )
 
@@ -94,6 +95,7 @@ def assignment_to_proto(a: Assignment) -> mr_pb2.TaskAssignment:
         output_dir=a.output_dir,
         output_file=a.output_file,
         use_combiner=a.use_combiner,
+        compress=a.compress,
     )
 
 
@@ -174,6 +176,7 @@ class BossService(mr_pb2_grpc.BossServicer):
             num_reduces=req.num_reduce_tasks,
             speculative=req.speculative_execution,
             use_combiner=req.use_combiner and "combiner" in names,
+            compress=req.compress_map_output,
         )
         return spec, compute_splits(files, req.num_map_tasks)
 

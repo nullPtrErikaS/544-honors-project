@@ -51,6 +51,7 @@ def run_in_process(
     num_reduces: int,
     spill_threshold: int = 500_000,
     use_combiner: bool = False,
+    compress: bool = False,
 ) -> list[str]:
     """Run a job with the real split/map/reduce code but no boss or workers."""
     splits = compute_splits(storage.list_input_files(root, input_rel), num_maps)
@@ -68,11 +69,12 @@ def run_in_process(
             out,
             spill_threshold=spill_threshold,
             use_combiner=use_combiner,
+            compress=compress,
         )
         map_dirs.append(out)
     lines: list[str] = []
     for r in range(num_reduces):
         out_file = root / "out" / f"part-r-{r:05d}"
-        run_reduce_task(job, map_dirs, r, out_file)
+        run_reduce_task(job, map_dirs, r, out_file, compress=compress)
         lines += out_file.read_text(encoding="utf-8").splitlines(keepends=True)
     return lines

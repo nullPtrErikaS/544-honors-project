@@ -85,6 +85,35 @@ def test_format_output_keeps_non_ascii_readable():
     assert kv.format_output("café", ["café.txt", "日本"]) == 'café\t["café.txt", "日本"]\n'
 
 
+def test_compressed_run_round_trip(tmp_path):
+    """Gzip-compressed runs read back identically to plain runs."""
+    records = kv.sort_records(
+        [(kv.encode_key(k), kv.encode_value(i)) for i, k in enumerate("dbca")]
+    )
+    kv.write_run(tmp_path / "plain.kv", records)
+    kv.write_run(tmp_path / "compressed.kv.gz", records)
+    assert list(kv.read_run(tmp_path / "compressed.kv.gz")) == records
+    assert list(kv.read_run(tmp_path / "compressed.kv.gz")) == list(
+        kv.read_run(tmp_path / "plain.kv")
+    )
+
+
+def test_compressed_partition_filename():
+    assert kv.partition_filename(3) == "part-00003.kv"
+    assert kv.partition_filename(3, compress=True) == "part-00003.kv.gz"
+
+
+def test_compressed_merge(tmp_path):
+    """Compressed runs merge correctly."""
+    run1 = kv.sort_records([(kv.encode_key(k), kv.encode_value(i)) for i, k in enumerate("ba")])
+    run2 = kv.sort_records([(kv.encode_key(k), kv.encode_value(i)) for i, k in enumerate("ca")])
+    kv.write_run(tmp_path / "1.kv.gz", run1)
+    kv.write_run(tmp_path / "2.kv.gz", run2)
+    with ExitStack() as stack:
+        merged = list(kv.merge_runs([tmp_path / "1.kv.gz", tmp_path / "2.kv.gz"], stack))
+    assert [kv.decode(k) for k, _ in merged] == list("aabc")
+
+
 def test_merge_with_bounded_fan_in(tmp_path):
     """Many runs merge in passes, never more than `factor` files at once, same result."""
     runs = []
