@@ -59,6 +59,7 @@ class MapOutputBuffer:
         counters: Counters,
         spill_bytes: int = DEFAULT_SPILL_BYTES,
         combiner: Fn | None = None,
+        compress: bool = False,
     ):
         self.num_partitions = num_partitions
         self.out_dir = out_dir
@@ -66,6 +67,7 @@ class MapOutputBuffer:
         self.spill_bytes = spill_bytes
         self.counters = counters
         self.combiner = combiner
+        self.compress = compress
         self.buffers: list[list[kv.Record]] = [[] for _ in range(num_partitions)]
         self.buffered = 0
         self.buffered_bytes = 0
@@ -81,9 +83,10 @@ class MapOutputBuffer:
             self._spill()
 
     def _spill(self) -> None:
+        ext = ".kv.gz" if self.compress else ".kv"
         for p, records in enumerate(self.buffers):
             if records:
-                path = self.out_dir / f"spill-{self.num_spills:04d}-{p:05d}.kv"
+                path = self.out_dir / f"spill-{self.num_spills:04d}-{p:05d}{ext}"
                 kv.write_run(path, self._combined(kv.sort_records(records)))
                 self.spill_files[p].append(path)
         self.num_spills += 1
@@ -96,7 +99,7 @@ class MapOutputBuffer:
             self._spill()
         nrecords = nbytes = 0
         for p in range(self.num_partitions):
-            final = self.out_dir / kv.partition_filename(p)
+            final = self.out_dir / kv.partition_filename(p, compress=self.compress)
             with ExitStack() as stack:
                 if self.num_spills:
                     records = kv.merge_runs(self.spill_files[p], stack, tmp_dir=self.out_dir)
@@ -109,6 +112,12 @@ class MapOutputBuffer:
         self.counters["spills"] = self.num_spills
         self.counters["intermediate_records"] = nrecords
         self.counters["intermediate_bytes"] = nbytes
+        if self.compress:
+            disk_bytes = sum(
+                (self.out_dir / kv.partition_filename(p, compress=True)).stat().st_size
+                for p in range(self.num_partitions)
+            )
+            self.counters["intermediate_disk_bytes"] = disk_bytes
 
     def _combined(self, records: Iterable[kv.Record]) -> Iterable[kv.Record]:
         """Apply the combiner to sorted records (or pass them through if there is none)."""
@@ -144,6 +153,7 @@ def run_map_task(
     out_dir: Path,
     *,
     use_combiner: bool = False,
+    compress: bool = False,
     spill_threshold: int = DEFAULT_SPILL_THRESHOLD,
     spill_bytes: int = DEFAULT_SPILL_BYTES,
     cancel: threading.Event | None = None,
@@ -158,7 +168,8 @@ def run_map_task(
     counters: Counters = {"map_input_records": 0, "map_output_records": 0}
     combiner = job.combiner if use_combiner else None
     buffer = MapOutputBuffer(
-        num_reduce, out_dir, spill_threshold, counters, spill_bytes=spill_bytes, combiner=combiner
+        num_reduce, out_dir, spill_threshold, counters, spill_bytes=spill_bytes,
+        combiner=combiner, compress=compress,
     )
     n_in = n_out = 0
     for seg in segments:
@@ -182,6 +193,7 @@ def run_reduce_task(
     partition: int,
     out_file: Path,
     *,
+    compress: bool = False,
     cancel: threading.Event | None = None,
 ) -> Counters:
     """Merge partition ``partition`` from every map output dir, reduce, write ``out_file``.
@@ -194,7 +206,7 @@ def run_reduce_task(
         "reduce_input_groups": 0,
         "reduce_output_records": 0,
     }
-    inputs = [d / kv.partition_filename(partition) for d in map_output_dirs]
+    inputs = [d / kv.partition_filename(partition, compress=compress) for d in map_output_dirs]
 
     def values(group: Iterator[kv.Record]) -> Iterator[Any]:
         for _, v in group:

@@ -11,6 +11,7 @@ Beyond basic MapReduce, it has three special features, each tested and measured:
 | **Combiners** | Map tasks pre-aggregate each key's values before the shuffle | [combiner plot](#combiners) |
 | **Worker failure handling** | Heartbeats; a dead worker's in-flight tasks are re-run elsewhere | [failure timeline](#worker-failure) |
 | **Speculative execution** | Backup copies of straggler tasks; the first copy to finish wins | [speculation plots](#speculative-execution) |
+| **Shuffle compression** | Gzip-compress intermediate map output to reduce shuffle I/O | [compression section](#shuffle-compression) |
 
 The design and its rationale are in **[design.md](design.md)**.
 
@@ -221,6 +222,7 @@ that overlaps its input or output, and a job can't read another job's unfinished
 | `./mr submit --input IN --output OUT --job FILE.py --maps M --reduces R` | Run a job and wait for it to finish |
 | &nbsp;&nbsp;&nbsp;&nbsp;`--overwrite` | Replace OUT if it already exists (otherwise the job is rejected) |
 | &nbsp;&nbsp;&nbsp;&nbsp;`--no-combiner` / `--no-speculation` | Turn a feature off for this job |
+| &nbsp;&nbsp;&nbsp;&nbsp;`--compress` | Gzip-compress intermediate map output to reduce shuffle I/O |
 | &nbsp;&nbsp;&nbsp;&nbsp;`--detach` | Print the job id and return immediately |
 | `./mr status JOB [--json]` | Progress, counters, and every task attempt (worker, start/end, outcome) |
 | `./mr jobs` | All jobs |
@@ -275,6 +277,18 @@ docker update --cpus 0.25 $(docker compose ps -q worker4)
 ./mr status job-000N          # "backups: k launched, ..." and attempts marked "backup"
 docker update --cpus 1 $(docker compose ps -q worker4)
 ```
+
+**Shuffle compression.** Gzip-compress intermediate map output to reduce disk I/O during the
+shuffle. Compare the `intermediate_bytes` counter with and without `--compress`:
+
+```bash
+./mr submit --input inputs/corpus --output outputs/wc --job examples/jobs/wordcount.py --maps 16 --reduces 4 --overwrite
+./mr submit --input inputs/corpus --output outputs/wc --job examples/jobs/wordcount.py --maps 16 --reduces 4 --overwrite --compress
+```
+
+The compressed job reports fewer `intermediate_bytes` shuffled to reducers. This matters
+most for large jobs where shuffle I/O is the bottleneck: the CPU cost of gzip is small
+compared to the I/O saved. The final output is identical either way.
 
 ---
 

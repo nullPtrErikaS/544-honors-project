@@ -124,11 +124,14 @@ class Worker:
                 a.num_reduce_tasks,
                 out_dir,
                 use_combiner=a.use_combiner,
+                compress=a.compress,
                 cancel=cancel,
             )
         inputs = [storage.resolve(self.root, d) for d in a.map_output_dirs]
         out_file = storage.resolve(self.root, a.output_file)
-        return run_reduce_task(job, inputs, a.task_index, out_file, cancel=cancel)
+        return run_reduce_task(
+            job, inputs, a.task_index, out_file, compress=a.compress, cancel=cancel,
+        )
 
     def _load_job(self, a: mr_pb2.TaskAssignment) -> jobcode.JobFunctions:
         if a.job_id not in self._jobs:
